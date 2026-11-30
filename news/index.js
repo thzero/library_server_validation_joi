@@ -22,6 +22,7 @@ class BaseNewsJoiBaseValidationService extends JoiBaseValidationService {
 	}
 
 	_newsArticle = Joi.string()
+		.max(100000)
 		.regex(/^[!@#$%^&*()_\-\+=\[\]{}|\\:;"'<>,.?\/a-zA-Z0-9 (\r|\n)*$/)]*$/);
 	_newsStatus = Joi.string().valid(...Object.values(this.getNewStatus()));
 	// Single-class pattern with the length rules first; see the note on

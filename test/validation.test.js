@@ -6,6 +6,7 @@ import Joi from 'joi';
 import '@thzero/library_common/utility/string.js';
 import JoiBaseValidationService from '../index.js';
 import GamerJoiValidationService from '../gamer.js';
+import BaseNewsJoiBaseValidationService from '../news/index.js';
 
 const inject = (target, name, value) => {
 	Object.defineProperty(target, name, { value, writable: true, configurable: true });
@@ -39,13 +40,16 @@ describe('check', () => {
 		assert.equal(response.correlationId, 'cid-123');
 	});
 
-	// Regression: the destructure read `{ error, valueO }`, and Joi returns
-	// `{ value, error }` - so valueO was always undefined and never used.
-	// check() only ever cared about the error, which is what this pins.
-	it('reports only the error, never a sanitised value', () => {
+	it('hands back the converted value so trimming applies to what is stored', () => {
 		const response = service.check('cid', Joi.object({ name: Joi.string().trim() }), { name: '  abc  ' });
 		assert.equal(service._hasSucceeded(response), true);
-		assert.equal(response.results, null, 'check does not hand back the coerced value');
+		assert.deepEqual(response.results, { name: 'abc' });
+	});
+
+	it('keeps timestamps and iso dates as they were sent', () => {
+		const timestamp = 1700000000000;
+		const response = service.check('cid', Joi.object({ t: service._timestamp, d: service._dateIso }), { t: timestamp, d: '2026-01-01T00:00:00.000Z' });
+		assert.deepEqual(response.results, { t: timestamp, d: '2026-01-01T00:00:00.000Z' });
 	});
 
 	it('records one error entry per failing field', () => {
@@ -95,6 +99,12 @@ describe('shared schemas', () => {
 			{ id: 'abc123', email: 'not-an-email' })), true);
 	});
 
+	it('externalUserSchema accepts an email at any registered top level domain', () => {
+		for (const email of [ 'a@b.io', 'a@b.co.uk', 'a@b.dev', 'a@b.com' ])
+			assert.equal(service._hasSucceeded(service.check('cid', service.externalUserSchema, { id: 'abc123', email })), true, email);
+		assert.equal(service._hasFailed(service.check('cid', service.externalUserSchema, { id: 'abc123', email: 'a@b.notarealtld' })), true);
+	});
+
 	it('userUpdateSchema requires an updatedTimestamp', () => {
 		assert.equal(service._hasFailed(service.check('cid', service.userUpdateSchema, { id: 'abc123' })), true);
 		assert.equal(service._hasSucceeded(service.check('cid', service.userUpdateSchema,
@@ -142,5 +152,34 @@ describe('settingRequestSchema', () => {
 		const base = new JoiBaseValidationService();
 		const gamer = new GamerJoiValidationService();
 		assert.notEqual(base.settingRequestSchema(), gamer.settingRequestSchema());
+	});
+});
+
+describe('limits', () => {
+	it('trims a padded value before it is stored', () => {
+		const response = service.check('cid', service.externalIdSchema, 'abc' + ' '.repeat(100000));
+		assert.equal(service._hasSucceeded(response), true);
+		assert.equal(response.results, 'abc', 'the stored value is the trimmed one');
+	});
+
+	it('accepts only http and https urls', () => {
+		assert.equal(service._hasSucceeded(service.check('cid', service._url, 'https://example.com/x')), true);
+		assert.equal(service._hasSucceeded(service.check('cid', service._url, 'http://example.com/x')), true);
+		assert.equal(service._hasFailed(service.check('cid', service._url, 'javascript:alert(1)//')), true);
+		assert.equal(service._hasFailed(service.check('cid', service._userpicture, 'javascript:alert(1)//')), true);
+		assert.equal(service._hasFailed(service.check('cid', service._userpicture, 'data:image/png;base64,AAAA')), true);
+	});
+
+	it('caps the user picture and description lengths', () => {
+		assert.equal(service._hasFailed(service.check('cid', service._userpicture, 'https://example.com/' + 'a'.repeat(3000))), true);
+		assert.equal(service._hasFailed(service.check('cid', service._description, 'a'.repeat(4001))), true);
+		assert.equal(service._hasSucceeded(service.check('cid', service._description, 'a'.repeat(4000))), true);
+	});
+
+	it('caps the news article length', () => {
+		const news = new BaseNewsJoiBaseValidationService();
+		Object.defineProperty(news, '_logger', { value: service._logger, writable: true, configurable: true });
+		assert.equal(news._hasFailed(news.check('cid', news._newsArticle, 'a'.repeat(100001))), true);
+		assert.equal(news._hasSucceeded(news.check('cid', news._newsArticle, 'a'.repeat(100000))), true);
 	});
 });

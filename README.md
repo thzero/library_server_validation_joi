@@ -39,7 +39,9 @@ npm install @thzero/library_server_validation_joi
 | `check(correlationId, schema, value, context, prefix)` | Validates `value` against `schema`. Returns a success response, or an error response with one entry per failing field. `context` is passed to Joi as its options — `{ allowUnknown: true }`, for example. |
 | `_validateError(correlationId, error, prefix)` | Turns a Joi error into the framework's error response. Each detail is also logged as a warning against the correlationId. |
 
-`check` reports **only** the error. Joi's coerced value is not returned, so a schema that trims or casts does not hand the cleaned value back to the caller — validate, then use your own value.
+On success, `check` returns the converted value as `results`: strings are trimmed, and numbers and booleans are cast. Use `results` rather than the raw input, so the limits that were checked are the ones that apply to what you store. The framework's own services do this. Timestamps and ISO dates are marked `raw()`, so they come back exactly as sent rather than as `Date` objects.
+
+URL fields accept only `http` and `https`.
 
 ### Reusable field schemas
 

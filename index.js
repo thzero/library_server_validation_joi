@@ -6,7 +6,10 @@ import BaseValidationService from '@thzero/library_common_service/service/valida
 
 class JoiBaseValidationService extends BaseValidationService {
 	check(correlationId, schema, value, context, prefix) {
-		const { error } = schema.validate(value, context);
+		const { error, value: validated } = schema.validate(value, context);
+		if (!error)
+			return this._successResponse(validated, correlationId);
+
 		return this._validateError(correlationId, error, prefix);
 	}
 
@@ -27,9 +30,10 @@ class JoiBaseValidationService extends BaseValidationService {
 	}
 
 	_boolean = Joi.boolean();
-	_dateIso = Joi.date().iso();
+	_dateIso = Joi.date().iso().raw();
 
 	_description = Joi.string()
+		.max(4000)
 		.regex(/^[!@#$%^&*()_\-\+=\[\]{}|\\:;"'<>,.?\/a-zA-Z0-9 (\r|\n)*$/)]*$/);
 
 	// Each pattern below is "one alphanumeric, then any run of the wider class".
@@ -47,7 +51,7 @@ class JoiBaseValidationService extends BaseValidationService {
 		.min(3)
 		.max(50);
 
-	_email = Joi.string().trim().email({ minDomainSegments: 2, tlds: { allow: ['com', 'net', 'org', 'edu'] } });
+	_email = Joi.string().trim().email({ minDomainSegments: 2, tlds: { allow: true } });
 
 	_externalId = Joi.string()
 		.trim()
@@ -88,13 +92,13 @@ class JoiBaseValidationService extends BaseValidationService {
 		.regex(/^[a-zA-Z0-9]['",.!& _\-a-zA-Z0-9 ]*$/)
 		.allow('');
 
-	_timestamp = Joi.date().timestamp();
+	_timestamp = Joi.date().timestamp().raw();
 
 	_url = Joi.string()
 		.trim()
 		.min(3)
 		.max(255)
-		.uri();
+		.uri({ scheme: [ 'http', 'https' ] });
 
 	_usageMetricsMeasurementType = Joi.string()
 		.trim()
@@ -107,7 +111,7 @@ class JoiBaseValidationService extends BaseValidationService {
 		.alphanum()
 		.min(3)
 		.max(30);
-	_userpicture = Joi.string().trim().uri();
+	_userpicture = Joi.string().trim().max(2048).uri({ scheme: [ 'http', 'https' ] });
 
 	externalIdSchema = this._externalId.required();
 
